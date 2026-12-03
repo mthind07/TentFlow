@@ -46,8 +46,19 @@ jobs:
       - name: Scan image for HIGH and CRITICAL vulnerabilities
         uses: aquasecurity/trivy-action@v0.36.0
         with:
+          version: v0.77.0
           image-ref: tentflow:scan
-          format: table
+          format: json
+          output: trivy-report.json
           exit-code: "1"
           ignore-unfixed: true
           severity: HIGH,CRITICAL
+
+      - name: Preserve vulnerability details even when the scan fails
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: container-security-report
+          path: trivy-report.json
+          if-no-files-found: warn
+          retention-days: 30

@@ -3,6 +3,19 @@
 All notable TentFlow changes are recorded here. Versions follow Semantic
 Versioning.
 
+## Unreleased
+
+### Fixed
+
+- Update Spring Boot to 4.0.10 and use its managed Spring, Jackson, Tomcat,
+  and PostgreSQL driver versions to replace vulnerable older libraries.
+- Refresh the Trivy scanner and preserve container scan reports on failure.
+- Build release images without stale cached OS package updates.
+
+### Added
+
+- Manual CodeQL runs and guidance for maintaining scheduled security checks.
+
 ## 1.0.0 — 2026-08-23
 
 ### Added
