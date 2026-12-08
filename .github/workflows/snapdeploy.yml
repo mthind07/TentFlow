@@ -1,0 +1,89 @@
+name: SnapDeploy ARM64
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  arm64:
+    name: ARM64 image and booking smoke test
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    env:
+      TENTFLOW_IMAGE: tentflow:snapdeploy-test
+      COMPOSE_FILE: compose.yaml:compose.snapdeploy-test.yaml
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Build the actual SnapDeploy Dockerfile
+        run: |
+          docker build --platform linux/arm64 --pull --no-cache \
+            -f Dockerfile.snapdeploy -t "$TENTFLOW_IMAGE" .
+          test "$(docker image inspect --format '{{.Architecture}}' "$TENTFLOW_IMAGE")" = arm64
+
+      - name: Scan the ARM64 runtime image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          version: v0.77.0
+          image-ref: tentflow:snapdeploy-test
+          format: json
+          output: trivy-arm64-report.json
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: HIGH,CRITICAL
+
+      - name: Configure the disposable 512 MB test stack
+        shell: bash
+        run: |
+          jwt_secret="$(openssl rand -base64 32)"
+          echo "::add-mask::$jwt_secret"
+          {
+            echo "TENTFLOW_JWT_SECRET=$jwt_secret"
+            echo "TENTFLOW_BOOTSTRAP_ADMIN_EMAIL=ci-admin@tentflow.invalid"
+            echo "TENTFLOW_BOOTSTRAP_ADMIN_PASSWORD=CI-Only-Admin-Password-42"
+            echo "TENTFLOW_DATABASE_PASSWORD=CI-Only-Database-Password-42"
+          } >> "$GITHUB_ENV"
+          cat > compose.snapdeploy-test.yaml <<'YAML'
+          services:
+            application:
+              mem_limit: 512m
+              memswap_limit: 512m
+              cpus: 0.25
+              healthcheck:
+                start_period: 180s
+                retries: 18
+          YAML
+
+      - name: Start the ARM64 application and PostgreSQL
+        run: docker compose --profile full up --no-build --detach --wait --wait-timeout 600
+
+      - name: Exercise a complete booking lifecycle
+        env:
+          TENTFLOW_ADMIN_EMAIL: ci-admin@tentflow.invalid
+          TENTFLOW_ADMIN_PASSWORD: CI-Only-Admin-Password-42
+        run: ./scripts/smoke-test.sh
+
+      - name: Show logs after a failure
+        if: failure()
+        run: docker compose --profile full logs --no-color
+
+      - name: Stop the disposable test stack
+        if: always()
+        run: docker compose --profile full down --volumes
+
+      - name: Preserve the ARM64 security report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: snapdeploy-arm64-security-report
+          path: trivy-arm64-report.json
+          if-no-files-found: warn
+          retention-days: 30

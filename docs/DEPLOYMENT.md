@@ -185,6 +185,21 @@ the second test was about 266 MiB. This is a demo baseline, not a load-test resu
 allow at least three minutes for startup on a small CPU and check the deployed
 service's logs and `/readyz`. A 256 MB container ran out of memory in testing.
 
+For SnapDeploy, select `Dockerfile.snapdeploy` under **Advanced Options →
+Dockerfile Path**, keep Build Context as `.`, leave Start Command empty, and
+set Port to `8080`. This file explicitly selects ARM64 for both build stages,
+includes the small-container settings above, and allows three minutes for
+startup before counting health-check failures. The regular `Dockerfile` remains
+portable for local builds and other hosts.
+
+Choose **CPU → Small** and **I'm using an external / hosted PostgreSQL** when
+the database prompt appears. Do not create a paid PostgreSQL add-on. In the
+final detected-environment form, replace local example defaults with the Aiven
+values: especially the database URL, username, password, and secure-cookie flag.
+Add the public CA variable if missing. Never use the auto-detected truncated URL
+containing `${TENTFLOW_DATABASE_HOST:localhost`. Keep both bootstrap values only
+for the first successful administrator login, then remove them together.
+
 SnapDeploy's free Small container matches these resource limits. Its published
 [free-tier rules](https://snapdeploy.dev/docs/free-tier) include 100 running
 container-hours per month, sleep after 15 idle minutes, and a browser-triggered
